@@ -1,0 +1,57 @@
+image: google/cloud-sdk:latest
+
+stages:
+  - checkout
+  - build
+  - deploy
+
+services:
+  - name: docker:24.0.7-dind
+    command: ["--tls=false"]
+
+variables:
+  PROJECT_ID: "burnished-web-484613-t0"
+  REGION: "us-central1"
+  REPO: "gitlab"
+  REGISTRY: "us-central1-docker.pkg.dev"
+  CLUSTER: "gitlabcluster"
+
+  # Docker-in-Docker
+  DOCKER_HOST: tcp://docker:2375
+  DOCKER_TLS_CERTDIR: ""
+
+  # Required for GKE auth
+  USE_GKE_GCLOUD_AUTH_PLUGIN: "True"
+
+before_script:
+  # ---- Install Docker CLI (job container) ----
+  - apt-get update -y
+  - apt-get install -y docker.io
+
+  # ---- Authenticate to GCP ----
+  - echo "$GCP_SA_KEY" | base64 -d > key.json
+  - gcloud auth activate-service-account --key-file=key.json
+  - gcloud config set project "$PROJECT_ID"
+
+  # ---- Configure Artifact Registry ----
+  - gcloud auth configure-docker "$REGISTRY" --quiet
+
+checkout_code:
+  stage: checkout
+  script:
+    - echo "Code Checked out.."
+
+build_docker_image:
+  stage: build
+  script:
+    - docker version
+    - docker info
+    - docker build -t "$REGISTRY/$PROJECT_ID/$REPO/mlops-app:latest" .
+    - docker push "$REGISTRY/$PROJECT_ID/$REPO/mlops-app:latest"
+
+deploy_to_gke:
+  stage: deploy
+  script:
+    - kubectl version --client
+    - gcloud container clusters get-credentials "$CLUSTER" --region "$REGION"
+    - kubectl apply -f kubernetes-deployment.yaml

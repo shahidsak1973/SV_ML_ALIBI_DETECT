@@ -1,0 +1,5 @@
+labvenv/
+MLOPS_PROJECT_8.egg-info/
+logs/
+gcpkey.json
+notebook/
